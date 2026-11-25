@@ -78,7 +78,7 @@ for (i = 0; i < inputFiles.length; i++) {
 
 		Dialog.addMessage("________________________", 22 ,"black");
 		Dialog.addMessage("     Threshold Method    ", 22 , "red");
-		Dialog.addChoice("Nucleolin Threshold:", items, "Triangle");
+		Dialog.addChoice("Nucleolin Threshold:", items);
 		Dialog.addChoice("DAPI Threshold:", items, "Triangle");
 
 		Dialog.addMessage("________________________", 22 ,"black");

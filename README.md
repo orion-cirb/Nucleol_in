@@ -18,7 +18,7 @@
 
 ### Macro description
 
-Parameters are asked once, with the first image (defaults: nucleolin channel 1, DAPI = last channel, Triangle / Triangle, Moments for the nucleolus, 10000 px, 10 %).
+Parameters are asked once, with the first image (defaults: nucleolin channel 1, DAPI = last channel, DAPI threshold Triangle, 10000 px, 10 %; nucleolin and nucleolus thresholds to choose, June 2026 values: Triangle and Moments).
 
 * Segment the nucleolin channel on a sum Z projection (median 5) and the DAPI channel on a max Z projection (median 10)
 * Nuclei, two methods:

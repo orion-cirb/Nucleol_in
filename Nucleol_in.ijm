@@ -14,9 +14,7 @@
     /* VARIABLES TO CHECK */
 ////////////////////////////////
 extension = ".czi";          
-Nucleus_max_size = 10000 //pixels         
-Nucleolin_channel = 1;     			  
-Nucleus_channel = 3;    
+   
 						
 /////////////////////////////
 
@@ -54,40 +52,79 @@ for (i = 0; i < inputFiles.length; i++) {
 	
 		//Open image one by one
 		run("Bio-Formats Importer", "open=["+inputDir + inputFiles[i]+"] autoscale color_mode=Default view=Hyperstack stack_order=XYCZT ");
+		if (i == 0 ) {
+			getDimensions(width, height, channels, slices, frames);
+			items = getList("threshold.methods");
+			chan = newArray(); 
+			for (c = 1; c < channels+1; c++) {
+				chan[c-1] = parseInt(c); 
+			}
+			Dialog.create("Enter parameters");
+			Dialog.addMessage("________________________", 22 ,"black");
+			Dialog.addMessage("     Channels    ", 22, "red");
+			Dialog.addChoice("Nucleolin Channel:", chan);
+			Dialog.addChoice("DAPI Channel:", chan);
+			
+			Dialog.addMessage("________________________", 22 ,"black");
+			Dialog.addMessage("     Threshold Method    ", 22 , "red");
+			Dialog.addChoice("Nucleolin Threshold:", items);
+			Dialog.addChoice("DAPI Threshold:", items);
+			
+			Dialog.addMessage("________________________", 22 ,"black");
+			Dialog.addMessage("     Find Focus Slices     ", 22 , "red");
+			Dialog.addNumber("Variance", 10);
+			
+			Dialog.addMessage("________________________", 22 ,"black");
+			Dialog.addMessage("     Nucleus Volume     ", 22 , "red");
+			Dialog.addNumber("Nucleus min Volume (pixel)", 10000);
+			
+			Dialog.addMessage("________________________", 22 ,"black");
+			Dialog.addMessage("     Nucleol Threshold     ", 22 , "red");
+			Dialog.addChoice("Nucleol Threshold:", items);
+			
+			Dialog.show();
+			nucleolin_channel= Dialog.getChoice();
+			nucleus_channel = Dialog.getChoice();
+			nucleolin_threshold=Dialog.getChoice();
+			nucleus_threshold=Dialog.getChoice();
+			variance=Dialog.getNumber();
+			Nucleus_min_size=Dialog.getNumber();
+			nucleol_threshold=Dialog.getChoice();
+		}
 		
 		img = getTitle();
 		img_root = File.nameWithoutExtension;
-		run("Duplicate...", "duplicate channels="+Nucleolin_channel+"");
+		run("Duplicate...", "duplicate channels="+nucleolin_channel+"");
 		nucleolin_title = getTitle();
 		run("Z Project...", "projection=[Sum Slices]");
 		nucleolin_max_title = getTitle();
 		run("Median...", "radius=5");
 		
-		setAutoThreshold("Triangle dark");
+		setAutoThreshold(""+nucleolin_threshold+" dark");
 		//run("Threshold...");
 		setOption("BlackBackground", true);
 		run("Convert to Mask");
 	
 		//run("Set Measurements...", "area mean standard redirect=None decimal=1");
-		run("Analyze Particles...", "size="+Nucleus_max_size+"-Infinity pixel show=Masks clear");
+		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel show=Masks clear");
 		
 		
 		
 		selectImage(img);
-		run("Duplicate...", "duplicate channels="+Nucleus_channel+"");
+		run("Duplicate...", "duplicate channels="+nucleus_channel+"");
 		run("Z Project...", "projection=[Max Intensity]");
 		max_proj_nucleus_title = getTitle();
 
 		run("Duplicate...", " ");
 		run("Median...", "radius=10");
-		setAutoThreshold("Triangle dark");
+		setAutoThreshold(""+nucleus_threshold+" dark");
 		//run("Threshold...");
 		setOption("BlackBackground", true);
 		run("Convert to Mask");
 		
 		
 		//run("Set Measurements...", "area mean standard redirect="+max_proj_nucleus_title+" decimal=0");
-		run("Analyze Particles...", "size="+Nucleus_max_size+"-Infinity pixel show=Masks exclude clear");
+		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel show=Masks exclude clear");
 		mask_nucleus_filter = getTitle();
 		
 		
@@ -95,7 +132,7 @@ for (i = 0; i < inputFiles.length; i++) {
 		setOption("BlackBackground", true);
 		run("Convert to Mask");
 		
-		run("Analyze Particles...", "size="+Nucleus_max_size+"-Infinity pixel show=Masks exclude clear add");
+		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel show=Masks exclude clear add");
 		
 		
 		
@@ -114,7 +151,7 @@ for (i = 0; i < inputFiles.length; i++) {
 			
 			
 
-			run("Find focused slices", "select=10 variance=0.000 select_only");
+			run("Find focused slices", "select="+variance+" variance=0.000 select_only");
 			getDimensions(width, height, channels, slices, frames);
 			focus_slices = getTitle();
 			run("Duplicate...", "duplicate");
@@ -131,20 +168,23 @@ for (i = 0; i < inputFiles.length; i++) {
 			run("Median...", "radius=2");
 			run("Clear Outside");
 			
-			setAutoThreshold("MaxEntropy dark");
+			setAutoThreshold(""+nucleol_threshold+" dark");
 			//run("Threshold...");
 			run("Convert to Mask");
-		
+			
 			getMinAndMax(min, max);
+			print(max);
 			if (max == 255 ) {
+				
 				run("Create Selection");
 				roiManager("select", 0);
 				run("Analyze Particles...", "size=0-Infinity pixel show=Masks clear display");
 				getPixelSize(unit, pixelWidth, pixelHeight);
 				Table.sort("Area");
 				max_area = getResult("Area", nResults-1);
+				print(max_area);
 				
-				run("Analyze Particles...", "size="+(max_area-1)+"-Infinity show=Masks clear");
+				run("Analyze Particles...", "size="+(max_area-0.0001)+"-Infinity show=Masks clear");
 				run("Invert LUT");
 				run("Create Selection");
 				roiManager("add");

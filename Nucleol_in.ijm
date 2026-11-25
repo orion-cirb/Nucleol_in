@@ -18,9 +18,6 @@
 extension = ".czi";
 /////////////////////////////
 
-WATERSHED = "Watershed on DAPI (whole nucleus)";
-JUNE = "DAPI x nucleolin masks (June 2026)";
-
 setBatchMode(true);
 
 // Make sure nothing is open
@@ -72,28 +69,27 @@ for (i = 0; i < inputFiles.length; i++) {
 		for (c = 1; c <= channels; c++) chan[c-1] = "" + c;
 		Dialog.create("Enter parameters");
 		Dialog.addMessage("________________________", 22 ,"black");
-		Dialog.addMessage("     Channels    ", 22, "red");
+		Dialog.addMessage("     Channels    ", 22, "blue");
 		Dialog.addChoice("Nucleolin Channel:", chan, "1");
 		Dialog.addChoice("DAPI Channel:", chan, "" + channels);
 
 		Dialog.addMessage("________________________", 22 ,"black");
-		Dialog.addMessage("     Threshold Method    ", 22 , "red");
+		Dialog.addMessage("     Threshold Method    ", 22 , "blue");
 		Dialog.addChoice("Nucleolin Threshold:", items);
 		Dialog.addChoice("DAPI Threshold:", items, "Triangle");
 
 		Dialog.addMessage("________________________", 22 ,"black");
-		Dialog.addMessage("     Nucleus Segmentation     ", 22 , "red");
-		Dialog.addChoice("Method:", newArray(WATERSHED, JUNE), WATERSHED);
+		Dialog.addMessage("     Nucleus Segmentation     ", 22 , "blue");
 		Dialog.addNumber("Nucleus min area (pixels, on the projection)", 10000);
 		Dialog.addNumber("Watershed: min nucleolin-positive fraction of the nucleus", 0.3);
 		Dialog.addNumber("Watershed: split depth (pixels, larger = fewer splits)", 8);
 
 		Dialog.addMessage("________________________", 22 ,"black");
-		Dialog.addMessage("     Find Focused Slices     ", 22 , "red");
+		Dialog.addMessage("     Find Focused Slices     ", 22 , "blue");
 		Dialog.addNumber("Keep slices with a variance above (% of the max)", 10);
 
 		Dialog.addMessage("________________________", 22 ,"black");
-		Dialog.addMessage("     Nucleol Threshold     ", 22 , "red");
+		Dialog.addMessage("     Nucleol Threshold     ", 22 , "blue");
 		Dialog.addChoice("Nucleol Threshold:", items);
 
 		Dialog.show();
@@ -101,7 +97,6 @@ for (i = 0; i < inputFiles.length; i++) {
 		nucleus_channel = parseInt(Dialog.getChoice());
 		nucleolin_threshold = Dialog.getChoice();
 		nucleus_threshold = Dialog.getChoice();
-		segmentation = Dialog.getChoice();
 		Nucleus_min_size = Dialog.getNumber();
 		nucleolin_coverage = Dialog.getNumber();
 		split_depth = Dialog.getNumber();
@@ -137,38 +132,26 @@ for (i = 0; i < inputFiles.length; i++) {
 	setAutoThreshold(nucleus_threshold + " dark");
 	run("Convert to Mask");
 
-	if (segmentation == WATERSHED) {
-		// Whole DAPI outline, touching nuclei split; a nucleus is kept when enough of it is nucleolin-positive
-		selectImage(dapi_mask);
-		run("Fill Holes");
-		run("Minimum...", "radius=5");
-		run("Maximum...", "radius=5");
-		run("Duplicate...", "title=dapi_edm");
-		run("Distance Map");
-		run("32-bit");
-		run("Gaussian Blur...", "sigma=2");
-		run("Find Maxima...", "prominence="+split_depth+" output=[Segmented Particles]");
-		rename("dapi_split_lines");
-		imageCalculator("AND create", dapi_mask, "dapi_split_lines");
-		rename("dapi_split");
-		setThreshold(255, 255);
-		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel exclude include add");
-		for (r = roiManager("count") - 1; r >= 0; r--) {
-			selectImage(nucleolin_mask);
-			roiManager("select", r);
-			getStatistics(area, mean);
-			if (mean / 255 < nucleolin_coverage) roiManager("delete");
-		}
-	} else {
-		// As in June 2026: DAPI particles x nucleolin mask, pixel by pixel
-		selectImage(dapi_mask);
-		setThreshold(255, 255);
-		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel show=Masks exclude");
-		rename("dapi_particles");
-		imageCalculator("AND create", nucleolin_mask, "dapi_particles");
-		rename("nuclei_mask");
-		setThreshold(255, 255);
-		run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel exclude add");
+	// Whole DAPI outline, touching nuclei split; a nucleus is kept when enough of it is nucleolin-positive
+	selectImage(dapi_mask);
+	run("Fill Holes");
+	run("Minimum...", "radius=5");
+	run("Maximum...", "radius=5");
+	run("Duplicate...", "title=dapi_edm");
+	run("Distance Map");
+	run("32-bit");
+	run("Gaussian Blur...", "sigma=2");
+	run("Find Maxima...", "prominence="+split_depth+" output=[Segmented Particles]");
+	rename("dapi_split_lines");
+	imageCalculator("AND create", dapi_mask, "dapi_split_lines");
+	rename("dapi_split");
+	setThreshold(255, 255);
+	run("Analyze Particles...", "size="+Nucleus_min_size+"-Infinity pixel exclude include add");
+	for (r = roiManager("count") - 1; r >= 0; r--) {
+		selectImage(nucleolin_mask);
+		roiManager("select", r);
+		getStatistics(area, mean);
+		if (mean / 255 < nucleolin_coverage) roiManager("delete");
 	}
 	run("Select None");
 

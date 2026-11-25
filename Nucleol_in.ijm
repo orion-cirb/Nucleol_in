@@ -94,7 +94,7 @@ for (i = 0; i < inputFiles.length; i++) {
 
 		Dialog.addMessage("________________________", 22 ,"black");
 		Dialog.addMessage("     Nucleol Threshold     ", 22 , "red");
-		Dialog.addChoice("Nucleol Threshold:", items, "Moments");
+		Dialog.addChoice("Nucleol Threshold:", items);
 
 		Dialog.show();
 		nucleolin_channel = parseInt(Dialog.getChoice());

@@ -18,23 +18,20 @@
 
 ### Macro description
 
-* Segment Nucleolin channel on sum slices Z projection 
-* Segment Nucleus in the DAPI channel on a max intensity Z projection
-* multiply both segmented channel to ensure we get only nucleus with Nucleolin
-* Perform a "find focus slices" for each filtered nucleus on the original Nucleolin channel
-* find Nucleol and keep the biggest for each nucleus
-* For each nucleus compute (on the average intensity z projection of the focus slices) :
+Parameters are asked once, with the first image (defaults: nucleolin channel 1, DAPI = last channel, Triangle / Triangle, Moments for the nucleolus, 10000 px, 10 %).
 
-  * Area 
-
-  * Nucleoplasm Mean intensity 
-  * Nucleoplasm Integrated Density / Integrated Density Normalise
-
-  * Nucleol Circularity and Aspect Ratio
-  * Nucleol Mean intensity 
-  * Nucleol Integrated Density / Integrated Density Normalise
-
-
+* Segment the nucleolin channel on a sum Z projection (median 5) and the DAPI channel on a max Z projection (median 10)
+* Nuclei, two methods:
+  * **Watershed on DAPI** (default): DAPI mask filled and opened (radius 5), touching nuclei split by a watershed on the distance map (split depth 8 px); a nucleus is kept when at least 30 % of it is nucleolin-positive. The nucleus keeps its whole DAPI outline.
+  * **DAPI x nucleolin masks (June 2026)**: the pixel-wise intersection of the DAPI particles and the nucleolin mask, as in version 1 (cuts nuclei where nucleolin is weak, merges touching nuclei).
+* Median 3D (2, 2, 2) of the nucleolin stack, then for each nucleus a "Find focused slices"
+* Nucleolus: largest nucleolin particle of the nucleus, on the max projection of the focused slices
+* All intensities on the average projection of the focused slices:
+  * Nucleoplasm (nucleus XOR nucleolus): Area, Mean intensity, Integrated Density / Integrated Density Normalised
+  * Nucleolus: Circularity, Aspect Ratio, Mean intensity, Integrated Density / Normalised, Area, Perimeter, Feret, Equivalent diameter
+  * Ring-shaped nucleoli: nucleoplasm mean outside the nucleolus outline, mean and area of the hole
+  * Nucleolus intensities on the sharpest slice (what version 1 reported as nucleolus intensities)
+* Outputs, in `Results of <date>`: `results.csv` and one ROI set per image (nucleus_k, nucleolus_k, nucleolus_hole_k, nucleoplasm_k)
 
 ### Dependencies
 
@@ -43,4 +40,12 @@
 ### Version history
 
 Version 1 released on May 19, 2026.
+
+Version 2, November 25, 2026:
+* results.csv was left empty (file never closed)
+* nucleolus intensities measured on the average projection, like the nucleoplasm (version 1: sharpest slice; kept as extra columns)
+* watershed nucleus segmentation (default); the June method kept as a choice
+* nucleolus size and ring-shaped nucleolus columns
+* no crash on a nucleus without nucleolus, or when the first file of the folder is not an image
+* Median 3D computed once per image, working images closed, all ROIs saved
 

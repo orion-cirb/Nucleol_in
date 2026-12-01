@@ -30,8 +30,8 @@ The channels, the three thresholds and the nucleus min area are asked once, with
   * Nucleoplasm (nucleus XOR nucleolus): Area, Mean intensity, Integrated Density / Integrated Density Normalised
   * Nucleolus: Circularity, Aspect Ratio, Mean intensity, Integrated Density / Normalised, Area, Perimeter, Feret, Equivalent diameter
   * Ring-shaped nucleoli: mean and area of the hole (also counted in the nucleolus); "Nucleoplasm Mean (outside nucleol outline)" now equals the nucleoplasm mean
-  * Nucleolus intensities on the sharpest slice, raw (filtered in version 1, what version 1 reported as nucleolus intensities)
-* Outputs, in `Results of <date>`: `results.csv` and one ROI set per image (nucleus_k, nucleolus_k, nucleolus_hole_k, nucleoplasm_k, profile_k), and one plot profile window per nucleolus (`<image>_nucleolus_<k>_profile`, .tif, .png, and .csv with the values): from its leftmost to its rightmost pixel, on the raw nucleolin channel (no filter, no projection), in the sharpest slice of the nucleus, whose number is in the .csv header
+  * Nucleolus intensities on the slice of the nucleolus, raw (among the slices in focus, the one where the nucleolus is the brightest on the filtered stack; same slice as the plot profile)
+* Outputs, in `Results of <date>`: `results.csv` and one ROI set per image (nucleus_k, nucleolus_k, nucleolus_hole_k, nucleoplasm_k, profile_k), and one plot profile window per nucleolus (`<image>_nucleolus_<k>_profile`, .tif, .png, and .csv with the values): from its leftmost to its rightmost pixel, on the raw nucleolin channel (no filter, no projection), in the slice of the nucleolus (among the slices in focus, the one where the nucleolus found is the brightest on the filtered stack), whose number is in the .csv header
 
 ### Dependencies
 

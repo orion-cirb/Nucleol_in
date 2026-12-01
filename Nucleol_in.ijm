@@ -61,7 +61,7 @@ print(fileResults, "Image name,Nucleus ID,Area,Mean Intensity,Raw int,int norm,c
 	+ "Nucleol Mean Intensity,Nucleol Raw int,Nucleol int norm,nb slices,"
 	+ "Nucleol Area,Nucleol Perimeter,Nucleol Feret,Nucleol Equivalent Diameter,"
 	+ "Nucleoplasm Mean (outside nucleol outline),Nucleol Hole Mean,Nucleol Hole Area,"
-	+ "Nucleol Mean Intensity (sharpest slice),Nucleol Raw int (sharpest slice),Nucleol int norm (sharpest slice),"
+	+ "Nucleol Mean Intensity (nucleolus slice),Nucleol Raw int (nucleolus slice),Nucleol int norm (nucleolus slice),"
 	+ "Nucleus / image nucleolin mean,Nucleus / image nucleolin SD,Nucleus median / image mean");
 
 paramsSet = false;
@@ -406,7 +406,7 @@ for (i = 0; i < inputFiles.length; i++) {
 		roiManager("select", nucleoplasm);
 		roiManager("rename", "nucleoplasm_" + (k+1));
 
-		// Raw nucleolin (no filter), average projection of the slices in focus: all intensities but the sharpest-slice columns
+		// Raw nucleolin (no filter), average projection of the slices in focus: all intensities but the nucleolus-slice columns
 		selectImage(nucleolin_title);
 		run("Select None");
 		if (nz > 1) {
@@ -435,10 +435,26 @@ for (i = 0; i < inputFiles.length; i++) {
 			} else {
 				line = line + ",NaN,0";
 			}
+			// Slice of the nucleolus: among the slices in focus, the one where the nucleolus is the brightest
+			// (filtered stack, used to find it); it can differ from the sharpest slice of the nucleus
+			selectImage(med3d);
+			profile_slice = z_first;
+			profile_max = -1;
+			for (z = z_first; z <= z_last; z++) {
+				setSlice(z);
+				roiManager("select", nucleolus);
+				setSlice(z);
+				getRawStatistics(n, m);
+				if (m > profile_max) {
+					profile_max = m;
+					profile_slice = z;
+				}
+			}
+			run("Select None");
 			selectImage(nucleolin_title);
-			setSlice(z_sharp);
+			setSlice(profile_slice);
 			roiManager("select", nucleolus);
-			setSlice(z_sharp);
+			setSlice(profile_slice);
 			List.setMeasurements;
 			line = line + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen");
 		} else {
@@ -453,7 +469,7 @@ for (i = 0; i < inputFiles.length; i++) {
 
 		// Keep nucleus, nucleolus, hole, nucleoplasm and profile ROIs
 
-		// Plot profile of the nucleolus, from its leftmost to its rightmost pixel (raw nucleolin, sharpest slice)
+		// Plot profile of the nucleolus, from its leftmost to its rightmost pixel (raw nucleolin, slice of the nucleolus)
 		if (nucleolus >= 0) {
 			selectImage("tmp_avg");
 			roiManager("select", nucleolus);
@@ -477,8 +493,7 @@ for (i = 0; i < inputFiles.length; i++) {
 				roiManager("add");
 				roiManager("select", roiManager("count") - 1);
 				roiManager("rename", "profile_" + (k+1));
-				// Raw nucleolin channel (no filter, no projection), sharpest slice of this nucleus
-				profile_slice = z_sharp;
+				// Raw nucleolin channel (no filter, no projection)
 				selectImage(nucleolin_title);
 				setSlice(profile_slice);
 				roiManager("select", roiManager("count") - 1);

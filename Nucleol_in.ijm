@@ -30,13 +30,18 @@ min_solidity = 0.98; // Notched nucleus (solidity below): outline completed on i
 variance = 10; // Focus: keep slices with a variance above (% of the max)
 max_nucleol = 0.28; // Stricter nucleolus search when it covers more than (fraction of the nucleus, 0 = off)
 min_contrast = 0.15; // Stricter nucleolus search: min contrast with the surroundings
+donut_dip = 0.4; // Radial profile: nucleolus called "donut" when its center is darker than its brightest ring by more than (1 - center / max)
+ring_width = 2; // Radial profile: width of the rings (pixels)
+second_fraction = 0.05; // Other nucleoli in the same nucleus: min area (fraction of the largest nucleolus, 0 = only the largest)
+min_second_area = 1; // Other nucleoli: min area (um2)
+min_second_ratio = 2.0; // Other nucleoli: min mean (x the nucleus mean, filtered max projection)
+center_fraction = 0.2; // Radial profile: center = pixels closer than this fraction of the equivalent radius (at least 2 pixels)
 /////////////////////////////
 
 setBatchMode(true);
 
 // Make sure nothing is open
 close("*");
-run("Clear Results");
 clearRois();
 // Black background for binary images, black for Clear Outside
 run("Options...", "iterations=1 count=1 black edm=Overwrite");
@@ -57,12 +62,13 @@ inputFiles = getFileList(inputDir);
 
 // Create a file named "results.csv" and write headers in it
 fileResults = File.open(resultDir + "results.csv");
-print(fileResults, "Image name,Nucleus ID,Area,Mean Intensity,Raw int,int norm,circularity,Aspect Ratio,"
+print(fileResults, "Image name,Nucleus ID,Nucleolus ID,Nb nucleoli,Area,Mean Intensity,Raw int,int norm,circularity,Aspect Ratio,"
 	+ "Nucleol Mean Intensity,Nucleol Raw int,Nucleol int norm,nb slices,"
 	+ "Nucleol Area,Nucleol Perimeter,Nucleol Feret,Nucleol Equivalent Diameter,"
 	+ "Nucleoplasm Mean (outside nucleol outline),Nucleol Hole Mean,Nucleol Hole Area,"
 	+ "Nucleol Mean Intensity (nucleolus slice),Nucleol Raw int (nucleolus slice),Nucleol int norm (nucleolus slice),"
-	+ "Nucleus / image nucleolin mean,Nucleus / image nucleolin SD,Nucleus median / image mean");
+	+ "Nucleus / image nucleolin mean,Nucleus / image nucleolin SD,Nucleus median / image mean,"
+	+ "Nucleol radial dip,Nucleol shape");
 
 paramsSet = false;
 
@@ -324,14 +330,15 @@ for (i = 0; i < inputFiles.length; i++) {
 		run("Select None");
 		getStatistics(area, mean, min, max);
 
-		// Largest particle (the first one when several have the same area)
-		nucleolus = -1;
+		// Nucleoli: the largest particle (the first one when several have the same area), and the other bright particles
+		nb_nucleoli = 0;
 		if (max == 255) {
 			roiManager("select", k);
 			setThreshold(255, 255);
-			run("Analyze Particles...", "size=0-Infinity pixel show=Nothing clear display");
+			all_areas = particleAreas();
+			close();
 			max_area = 0;
-			for (r = 0; r < nResults; r++) max_area = maxOf(max_area, getResult("Area", r));
+			for (r = 0; r < all_areas.length; r++) max_area = maxOf(max_area, all_areas[r]);
 			if (max_nucleol > 0) {
 				// Too large: the threshold separated the nucleus from its dark rim, not the nucleolus from the nucleoplasm
 				selectImage("tmp_seg");
@@ -344,65 +351,106 @@ for (i = 0; i < inputFiles.length; i++) {
 				}
 			}
 			if (max_area > 0) {
+				// Other nucleoli: particles of at least second_fraction of the largest one and at least min_second_area
+				min_keep = max_area - 0.0001;
+				if (second_fraction > 0) min_keep = minOf(min_keep, maxOf(second_fraction * max_area, min_second_area));
 				selectImage("tmp_seg");
 				roiManager("select", k);
 				setThreshold(255, 255);
-				run("Analyze Particles...", "size="+(max_area-0.0001)+"-Infinity show=[Count Masks] clear");
+				run("Analyze Particles...", "size="+min_keep+"-Infinity show=[Count Masks] clear");
 				rename("tmp_count");
-				setThreshold(1, 1);
+				// the other particles must be bright: mean at least min_second_ratio x the nucleus mean (filtered max projection)
+				selectImage("tmp_gray");
+				roiManager("select", k);
+				getRawStatistics(n, nuc_mean);
+				selectImage("tmp_count");
+				run("Select None");
+				getStatistics(area, mean, min, n_labels);
+				for (c = 1; c <= n_labels; c++) {
+					selectImage("tmp_count");
+					run("Select None");
+					setThreshold(c, c);
+					run("Create Selection");
+					resetThreshold();
+					if (getValue("Area") < max_area - 0.0001) {
+						selectImage("tmp_gray");
+						run("Restore Selection");
+						getRawStatistics(n, particle_mean);
+						if (particle_mean < min_second_ratio * nuc_mean) {
+							selectImage("tmp_count");
+							run("Restore Selection");
+							run("Set...", "value=0");
+						}
+					}
+				}
+				selectImage("tmp_count");
+				run("Select None");
+				setThreshold(1, 65535);
 				run("Convert to Mask");
 				rename("tmp_nucleolus");
+				// Filled outlines: the hole of a ring-shaped nucleolus belongs to it (the hole is also measured apart),
+				// a particle lying in the hole of another one too
+				run("Select None");
+				run("Duplicate...", "title=tmp_filled");
+				run("Fill Holes");
+				imageCalculator("Subtract create", "tmp_filled", "tmp_nucleolus");
+				rename("tmp_holes");
+				selectImage("tmp_filled");
+				run("Select None");
+				setThreshold(255, 255);
+				areas = particleAreas();
+				rename("tmp_labels");
+				nb_nucleoli = areas.length;
+				// largest first
+				order = Array.reverse(Array.rankPositions(areas));
+			}
+		}
+
+		nucleoli = newArray(nb_nucleoli);
+		holes = newArray(nb_nucleoli);
+		for (j = 0; j < nb_nucleoli; j++) {
+			selectImage("tmp_labels");
+			run("Select None");
+			setThreshold(order[j] + 1, order[j] + 1);
+			run("Create Selection");
+			resetThreshold();
+			roiManager("add");
+			nucleoli[j] = roiManager("count") - 1;
+			roiManager("select", nucleoli[j]);
+			roiManager("rename", "nucleolus_" + (k+1) + "_" + (j+1));
+			holes[j] = -1;
+			selectImage("tmp_holes");
+			roiManager("select", nucleoli[j]);
+			getRawStatistics(n, m, h_min, h_max);
+			if (h_max == 255) {
+				run("Select None");
+				run("Duplicate...", "title=tmp_onehole");
+				roiManager("select", nucleoli[j]);
+				run("Clear Outside");
+				run("Select None");
 				setThreshold(255, 255);
 				run("Create Selection");
 				roiManager("add");
-				nucleolus = roiManager("count") - 1;
-				roiManager("select", nucleolus);
-				roiManager("rename", "nucleolus_" + (k+1));
+				holes[j] = roiManager("count") - 1;
+				roiManager("select", holes[j]);
+				roiManager("rename", "nucleolus_hole_" + (k+1) + "_" + (j+1));
+				close("tmp_onehole");
 			}
 		}
+		if (nb_nucleoli > 1) print("  nucleus " + (k+1) + ": " + nb_nucleoli + " nucleoli");
 
-		// Nucleolus = filled outline: the hole of a ring-shaped nucleolus belongs to it (the hole is also measured apart)
-		// Nucleoplasm = nucleus XOR nucleolus
-		hole = -1;
-		if (nucleolus >= 0) {
-			selectImage("tmp_nucleolus");
-			run("Select None");
-			resetThreshold();
-			run("Fill Holes");
-			setThreshold(255, 255);
-			run("Create Selection");
-			roiManager("add");
-			filled = roiManager("count") - 1;
-			roiManager("select", newArray(nucleolus, filled));
-			roiManager("XOR");
-			has_hole = selectionType() != -1;
-			if (has_hole) {
-				roiManager("add");
-				hole = roiManager("count") - 1;
-				roiManager("select", hole);
-				roiManager("rename", "nucleolus_hole_" + (k+1));
-			}
-			roiManager("deselect");
-			roiManager("select", filled);
-			Roi.copy;
-			roiManager("select", nucleolus);
-			Roi.paste;
-			roiManager("update");
-			roiManager("select", nucleolus);
-			roiManager("rename", "nucleolus_" + (k+1));
-			roiManager("select", filled);
-			roiManager("delete");
-			if (has_hole) hole = hole - 1;
-
-			roiManager("select", newArray(k, nucleolus));
+		// Nucleoplasm = nucleus minus the (filled) nucleoli
+		if (nb_nucleoli > 0) {
+			sel = Array.concat(newArray(1), nucleoli);
+			sel[0] = k;
+			roiManager("select", sel);
 			roiManager("XOR");
 			roiManager("add");
-			nucleoplasm = roiManager("count") - 1;
 		} else {
 			roiManager("select", k);
 			roiManager("add");
-			nucleoplasm = roiManager("count") - 1;
 		}
+		nucleoplasm = roiManager("count") - 1;
 		roiManager("select", nucleoplasm);
 		roiManager("rename", "nucleoplasm_" + (k+1));
 
@@ -416,19 +464,33 @@ for (i = 0; i < inputFiles.length; i++) {
 			setSlice(z_first);
 			run("Duplicate...", "title=tmp_avg");
 		}
-
 		roiManager("select", nucleoplasm);
 		List.setMeasurements;
-		line = img_root + "," + (k+1) + "," + List.getValue("Area") + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen");
+		nucleoplasm_cols = "," + List.getValue("Area") + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen");
+		nucleoplasm_mean = List.getValue("Mean");
+		selectImage(nucleolin_sum);
+		roiManager("select", k);
+		getStatistics(area, mean, min, max, std);
+		ratio_cols = "," + (mean / image_mean) + "," + (std / image_sd) + "," + (getValue("Median") / image_mean);
 
-		if (nucleolus >= 0) {
+		if (nb_nucleoli == 0) {
+			print(fileResults, img_root + "," + (k+1) + ",0,0" + nucleoplasm_cols + ",NaN,NaN,NaN,NaN,NaN," + nz + ",NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN" + ratio_cols + ",NaN,none");
+			print("  nucleus " + (k+1) + ": no nucleolus found");
+		}
+
+		// One row per nucleolus (the nucleus and nucleoplasm columns are repeated)
+		for (j = 0; j < nb_nucleoli; j++) {
+			nucleolus = nucleoli[j];
+			hole = holes[j];
+			tag = "" + (k+1) + "_" + (j+1);
+			selectImage("tmp_avg");
 			roiManager("select", nucleolus);
 			List.setMeasurements;
 			n_area = List.getValue("Area");
+			line = img_root + "," + (k+1) + "," + (j+1) + "," + nb_nucleoli + nucleoplasm_cols;
 			line = line + "," + List.getValue("Circ.") + "," + List.getValue("AR") + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen") + "," + nz;
 			line = line + "," + n_area + "," + List.getValue("Perim.") + "," + List.getValue("Feret") + "," + (2 * sqrt(n_area / PI));
-			roiManager("select", nucleoplasm);
-			line = line + "," + getValue("Mean");
+			line = line + "," + nucleoplasm_mean;
 			if (hole >= 0) {
 				roiManager("select", hole);
 				line = line + "," + getValue("Mean") + "," + getValue("Area");
@@ -457,20 +519,14 @@ for (i = 0; i < inputFiles.length; i++) {
 			setSlice(profile_slice);
 			List.setMeasurements;
 			line = line + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen");
-		} else {
-			line = line + ",NaN,NaN,NaN,NaN,NaN," + nz + ",NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN,NaN";
-			print("  nucleus " + (k+1) + ": no nucleolus found");
-		}
-		selectImage(nucleolin_sum);
-		roiManager("select", k);
-		getStatistics(area, mean, min, max, std);
-		line = line + "," + (mean / image_mean) + "," + (std / image_sd) + "," + (getValue("Median") / image_mean);
-		print(fileResults, line);
+			radial_dip = radialProfile(nucleolus, profile_slice, resultDir + img_root + "_nucleolus_" + tag + "_radial");
+			if (isNaN(radial_dip)) radial_shape = "NaN";
+			else if (radial_dip > donut_dip) radial_shape = "donut";
+			else radial_shape = "full";
+			line = line + ratio_cols + "," + radial_dip + "," + radial_shape;
+			print(fileResults, line);
 
-		// Keep nucleus, nucleolus, hole, nucleoplasm and profile ROIs
-
-		// Plot profile of the nucleolus, from its leftmost to its rightmost pixel (raw nucleolin, slice of the nucleolus)
-		if (nucleolus >= 0) {
+			// Plot profile of the nucleolus, from its leftmost to its rightmost pixel (raw nucleolin, slice of the nucleolus)
 			selectImage("tmp_avg");
 			roiManager("select", nucleolus);
 			Roi.getContainedPoints(xp, yp);
@@ -492,7 +548,7 @@ for (i = 0; i < inputFiles.length; i++) {
 				makeLine(xl, yl, xr, yr);
 				roiManager("add");
 				roiManager("select", roiManager("count") - 1);
-				roiManager("rename", "profile_" + (k+1));
+				roiManager("rename", "profile_" + tag);
 				// Raw nucleolin channel (no filter, no projection)
 				selectImage(nucleolin_title);
 				setSlice(profile_slice);
@@ -503,13 +559,13 @@ for (i = 0; i < inputFiles.length; i++) {
 				getVoxelSize(pixel_width, pixel_height, pixel_depth, unit);
 				csv = "Distance (um),Nucleolin raw (slice " + profile_slice + ")\n";
 				for (p = 0; p < values.length; p++) csv = csv + d2s(p * step * pixel_width, 4) + "," + d2s(values[p], 3) + "\n";
-				File.saveString(csv, resultDir + img_root + "_nucleolus_" + (k+1) + "_profile.csv");
+				File.saveString(csv, resultDir + img_root + "_nucleolus_" + tag + "_profile.csv");
 				run("Plot Profile");
-				saveAs("Tiff", resultDir + img_root + "_nucleolus_" + (k+1) + "_profile.tif");
-				saveAs("PNG", resultDir + img_root + "_nucleolus_" + (k+1) + "_profile.png");
+				saveAs("Tiff", resultDir + img_root + "_nucleolus_" + tag + "_profile.tif");
+				saveAs("PNG", resultDir + img_root + "_nucleolus_" + tag + "_profile.png");
 				close();
 			} else {
-				print("  nucleus " + (k+1) + ": nucleolus one pixel wide, no profile");
+				print("  nucleus " + (k+1) + ", nucleolus " + (j+1) + ": one pixel wide, no profile");
 			}
 		}
 		close("tmp_*");
@@ -530,6 +586,82 @@ function clearRois() {
 		roiManager("deselect");
 		roiManager("delete");
 	}
+}
+
+// Radial profile of the nucleolus (ROI index roi, filled outline) on the raw nucleolin channel, slice z:
+// mean intensity in rings of ring_width pixels around its centroid, saved as <path>.csv and <path>.png.
+// Returns the dip 1 - center / max: about 0 when the nucleolus is brightest at its center (full), large when its
+// center is darker than a ring (donut); center = pixels closer than center_fraction x equivalent radius, max = brightest
+// ring of at least 5 pixels
+function radialProfile(roi, z, path) {
+	selectImage(nucleolin_title);
+	setSlice(z);
+	roiManager("select", roi);
+	setSlice(z);
+	Roi.getContainedPoints(xp, yp);
+	np = xp.length;
+	if (np < 5) return NaN;
+	cx = 0; cy = 0;
+	for (p = 0; p < np; p++) { cx += xp[p]; cy += yp[p]; }
+	cx = cx / np; cy = cy / np;
+	dist = newArray(np);
+	val = newArray(np);
+	rmax = 0;
+	for (p = 0; p < np; p++) {
+		dist[p] = sqrt((xp[p] - cx) * (xp[p] - cx) + (yp[p] - cy) * (yp[p] - cy));
+		val[p] = getPixel(xp[p], yp[p]);
+		rmax = maxOf(rmax, dist[p]);
+	}
+	nring = floor(rmax / ring_width) + 1;
+	sums = newArray(nring);
+	counts = newArray(nring);
+	r_center = maxOf(2, center_fraction * sqrt(np / PI));
+	c_sum = 0; c_n = 0;
+	for (p = 0; p < np; p++) {
+		b = floor(dist[p] / ring_width);
+		sums[b] += val[p];
+		counts[b]++;
+		if (dist[p] <= r_center) { c_sum += val[p]; c_n++; }
+	}
+	getVoxelSize(pixel_width, pixel_height, pixel_depth, unit);
+	csv = "Distance to center (um),Nucleolin raw mean (slice " + z + "),Pixels\n";
+	xs = newArray(0); ys = newArray(0);
+	vmax = 0;
+	for (b = 0; b < nring; b++) {
+		if (counts[b] == 0) continue;
+		m = sums[b] / counts[b];
+		d = (b + 0.5) * ring_width * pixel_width;
+		csv = csv + d2s(d, 4) + "," + d2s(m, 3) + "," + counts[b] + "\n";
+		xs = Array.concat(xs, d);
+		ys = Array.concat(ys, m);
+		if (counts[b] >= 5) vmax = maxOf(vmax, m);
+	}
+	File.saveString(csv, path + ".csv");
+	run("Select None");
+	if (c_n == 0 || vmax <= 0) return NaN;
+	dip = maxOf(0, 1 - (c_sum / c_n) / vmax);
+	Plot.create("radial", "Distance to center (" + unit + ")", "Nucleolin raw mean", xs, ys);
+	Plot.addText("dip " + d2s(dip, 2), 0.02, 0.08);
+	Plot.show();
+	saveAs("PNG", path + ".png");
+	close();
+	return dip;
+}
+
+// Areas (calibrated) of the particles of the thresholded current image (inside its selection), read on their count mask,
+// which is left open and active (particle i+1 of the mask = areas[i]); no Results table, whose window would pop up
+function particleAreas() {
+	getPixelSize(unit, pw, ph);
+	run("Analyze Particles...", "size=0-Infinity pixel show=[Count Masks] clear");
+	run("Select None");
+	getStatistics(a, m, mn, n_labels);
+	areas = newArray(n_labels);
+	if (n_labels > 0) {
+		// count mask: 16-bit, one bin per label
+		getHistogram(values, counts, 65536);
+		for (c = 1; c <= n_labels; c++) areas[c-1] = counts[c] * pw * ph;
+	}
+	return areas;
 }
 
 // Value below which a fraction p of the pixels of the image (or selection) lies
@@ -876,8 +1008,9 @@ function strictNucleolus(k, largest, nucleus_area) {
 		run("Set...", "value=255");
 		roiManager("select", k);
 		setThreshold(255, 255);
-		run("Analyze Particles...", "size=0-Infinity pixel show=Nothing clear display");
-		for (r = 0; r < nResults; r++) result = maxOf(result, getResult("Area", r));
+		all_areas = particleAreas();
+		close();
+		for (r = 0; r < all_areas.length; r++) result = maxOf(result, all_areas[r]);
 	}
 	close("strict_*");
 	close("best_mask");

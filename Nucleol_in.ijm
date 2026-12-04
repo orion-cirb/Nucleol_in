@@ -273,6 +273,9 @@ for (i = 0; i < inputFiles.length; i++) {
 		close("*");
 		continue;
 	}
+	// One folder per image: its ROIs and the plots of its nucleoli
+	imgDir = resultDir + img_root + File.separator();
+	if (!File.isDirectory(imgDir)) File.makeDirectory(imgDir);
 	for (k = 0; k < count; k++) {
 		roiManager("select", k);
 		roiManager("rename", "nucleus_" + (k+1));
@@ -519,7 +522,7 @@ for (i = 0; i < inputFiles.length; i++) {
 			setSlice(profile_slice);
 			List.setMeasurements;
 			line = line + "," + List.getValue("Mean") + "," + List.getValue("RawIntDen") + "," + List.getValue("IntDen");
-			radial_dip = radialProfile(nucleolus, profile_slice, resultDir + img_root + "_nucleolus_" + tag + "_radial");
+			radial_dip = radialProfile(nucleolus, profile_slice, imgDir + img_root + "_nucleolus_" + tag + "_radial");
 			if (isNaN(radial_dip)) radial_shape = "NaN";
 			else if (radial_dip > donut_dip) radial_shape = "donut";
 			else radial_shape = "full";
@@ -557,12 +560,13 @@ for (i = 0; i < inputFiles.length; i++) {
 				values = getProfile();
 				step = sqrt((xr - xl) * (xr - xl) + (yr - yl) * (yr - yl)) / (values.length - 1);
 				getVoxelSize(pixel_width, pixel_height, pixel_depth, unit);
-				csv = "Distance (um),Nucleolin raw (slice " + profile_slice + ")\n";
-				for (p = 0; p < values.length; p++) csv = csv + d2s(p * step * pixel_width, 4) + "," + d2s(values[p], 3) + "\n";
-				File.saveString(csv, resultDir + img_root + "_nucleolus_" + tag + "_profile.csv");
-				run("Plot Profile");
-				saveAs("Tiff", resultDir + img_root + "_nucleolus_" + tag + "_profile.tif");
-				saveAs("PNG", resultDir + img_root + "_nucleolus_" + tag + "_profile.png");
+				distances = newArray(values.length);
+				for (p = 0; p < values.length; p++) distances[p] = p * step * pixel_width;
+				// only the plot is saved (.png), with the slice number on it
+				Plot.create("profile", "Distance (" + unit + ")", "Nucleolin raw", distances, values);
+				Plot.addText("slice " + profile_slice, 0.02, 0.08);
+				Plot.show();
+				saveAs("PNG", imgDir + img_root + "_nucleolus_" + tag + "_profile.png");
 				close();
 			} else {
 				print("  nucleus " + (k+1) + ", nucleolus " + (j+1) + ": one pixel wide, no profile");
@@ -572,7 +576,7 @@ for (i = 0; i < inputFiles.length; i++) {
 	}
 
 	roiManager("deselect");
-	roiManager("save", resultDir+"_"+img_root+"_ROI.zip");
+	roiManager("save", imgDir + img_root + "_ROI.zip");
 	clearRois();
 	close("*");
 }
@@ -589,7 +593,7 @@ function clearRois() {
 }
 
 // Radial profile of the nucleolus (ROI index roi, filled outline) on the raw nucleolin channel, slice z:
-// mean intensity in rings of ring_width pixels around its centroid, saved as <path>.csv and <path>.png.
+// mean intensity in rings of ring_width pixels around its centroid, plot saved as <path>.png.
 // Returns the dip 1 - center / max: about 0 when the nucleolus is brightest at its center (full), large when its
 // center is darker than a ring (donut); center = pixels closer than center_fraction x equivalent radius, max = brightest
 // ring of at least 5 pixels
@@ -624,24 +628,21 @@ function radialProfile(roi, z, path) {
 		if (dist[p] <= r_center) { c_sum += val[p]; c_n++; }
 	}
 	getVoxelSize(pixel_width, pixel_height, pixel_depth, unit);
-	csv = "Distance to center (um),Nucleolin raw mean (slice " + z + "),Pixels\n";
 	xs = newArray(0); ys = newArray(0);
 	vmax = 0;
 	for (b = 0; b < nring; b++) {
 		if (counts[b] == 0) continue;
 		m = sums[b] / counts[b];
 		d = (b + 0.5) * ring_width * pixel_width;
-		csv = csv + d2s(d, 4) + "," + d2s(m, 3) + "," + counts[b] + "\n";
 		xs = Array.concat(xs, d);
 		ys = Array.concat(ys, m);
 		if (counts[b] >= 5) vmax = maxOf(vmax, m);
 	}
-	File.saveString(csv, path + ".csv");
 	run("Select None");
 	if (c_n == 0 || vmax <= 0) return NaN;
 	dip = maxOf(0, 1 - (c_sum / c_n) / vmax);
 	Plot.create("radial", "Distance to center (" + unit + ")", "Nucleolin raw mean", xs, ys);
-	Plot.addText("dip " + d2s(dip, 2), 0.02, 0.08);
+	Plot.addText("dip " + d2s(dip, 2) + ", slice " + z, 0.02, 0.08);
 	Plot.show();
 	saveAs("PNG", path + ".png");
 	close();

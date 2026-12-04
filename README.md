@@ -33,8 +33,9 @@ The channels, the three thresholds and the nucleus min area are asked once, with
   * Nucleolus: Circularity, Aspect Ratio, Mean intensity, Integrated Density / Normalised, Area, Perimeter, Feret, Equivalent diameter
   * Ring-shaped nucleoli: mean and area of the hole (also counted in the nucleolus); "Nucleoplasm Mean (outside nucleol outline)" now equals the nucleoplasm mean
   * Nucleolus intensities on the slice of the nucleolus, raw (among the slices in focus, the one where the nucleolus is the brightest on the filtered stack; same slice as the plot profile)
-* Outputs, in `Results of <date>`: `results.csv` and one ROI set per image (nucleus_k, nucleolus_k_j, nucleolus_hole_k_j, nucleoplasm_k, profile_k_j for nucleolus j of nucleus k), and one plot profile window per nucleolus (`<image>_nucleolus_<k>_<j>_profile`, .tif, .png, and .csv with the values): from its leftmost to its rightmost pixel, on the raw nucleolin channel (no filter, no projection), in the slice of the nucleolus (among the slices in focus, the one where the nucleolus found is the brightest on the filtered stack), whose number is in the .csv header
-* Radial profile per nucleolus (`<image>_nucleolus_<k>_<j>_radial`, .csv and .png): mean raw nucleolin in rings 2 pixels wide around the centroid of the filled nucleolus, same slice as the plot profile. Its dip = 1 - center / brightest ring (center = pixels closer than 0.2 x the equivalent radius, at least 2 pixels; rings of at least 5 pixels) is about 0 for a full nucleolus, larger for a ring-shaped one; "Nucleol shape" is "donut" above 0.4 (provisional value, to check by eye), "full" otherwise, "none" without nucleolus. Last two columns of results.csv
+* Outputs, in `Results of <date>`: `results.csv` (all images), and one folder per image (named after the image) holding its ROI set `<image>_ROI.zip` (nucleus_k, nucleolus_k_j, nucleolus_hole_k_j, nucleoplasm_k, profile_k_j for nucleolus j of nucleus k) and the plots of its nucleoli, as .png only
+* Plot profile per nucleolus (`<image>_nucleolus_<k>_<j>_profile.png`): from its leftmost to its rightmost pixel, on the raw nucleolin channel (no filter, no projection), in the slice of the nucleolus (among the slices in focus, the one where the nucleolus found is the brightest on the filtered stack), whose number is written on the plot
+* Radial profile per nucleolus (`<image>_nucleolus_<k>_<j>_radial.png`, with the dip and the slice written on it): mean raw nucleolin in rings 2 pixels wide around the centroid of the filled nucleolus, same slice as the plot profile. Its dip = 1 - center / brightest ring (center = pixels closer than 0.2 x the equivalent radius, at least 2 pixels; rings of at least 5 pixels) is about 0 for a full nucleolus, larger for a ring-shaped one; "Nucleol shape" is "donut" above 0.4 (provisional value, to check by eye), "full" otherwise, "none" without nucleolus. Last two columns of results.csv
 
 ### Dependencies
 
@@ -54,4 +55,5 @@ Version 2, November 25, 2026:
 * radial profile of the nucleolus and donut / full shape (December 2026)
 * several nucleoli per nucleus, one row per nucleolus in results.csv (December 2026)
 * no Results window popping up during the run (particle areas read on their count mask)
+* outputs: results.csv, and per image a folder with its ROIs and the .png plots (no more .tif and per-nucleolus .csv)
 

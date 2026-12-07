@@ -114,7 +114,7 @@ for (i = 0; i < inputFiles.length; i++) {
 
 		Dialog.addMessage("________________________", 22 ,"black");
 		Dialog.addMessage("     Nucleus Segmentation     ", 22 , "blue");
-		Dialog.addNumber("Nucleus min area (pixels, on the projection)", 11000);
+		Dialog.addNumber("Nucleus min area (pixels, on the projection)", 10000);
 
 		Dialog.addMessage("________________________", 22 ,"black");
 		Dialog.addMessage("     Nucleol Threshold     ", 22 , "blue");

@@ -75,7 +75,7 @@ inputFiles = getFileList(inputDir);
 
 // Create a file named "results.csv" and write headers in it (29 columns)
 fileResults = File.open(resultDir + "results.csv");
-print(fileResults, "Image name,Nucleus ID,Nucleolus ID,Nb nucleoli,Area,Mean Intensity,Raw int,int norm,circularity,Aspect Ratio,"
+print(fileResults, "Image name,Nucleus ID,Nucleolus ID,Nb nucleoli,Nucleoplasm Area,Nucleoplasm Mean Intensity,Nucleoplasm Raw int,Nucleoplasm int norm,circularity,Aspect Ratio,"
 	+ "Nucleol Mean Intensity,Nucleol Raw int,Nucleol int norm,nb slices,"
 	+ "Nucleol Area,Nucleol Perimeter,Nucleol Feret,Nucleol Equivalent Diameter,"
 	+ "Nucleoplasm Mean (outside nucleol outline),Nucleol Hole Mean,Nucleol Hole Area,"
